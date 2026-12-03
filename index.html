@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14110e">
+  <title>ダンジョン裏方・魔物供給カンパニー</title>
+  <meta name="description" content="全滅させず、財布だけ空にして帰す。放置と配置のダンジョン経営。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🏢%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;600;700&family=Zen+Antique&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+    <header class="top">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">🏢</div>
+        <div class="brand-text">
+          <div class="eyebrow">Dungeon Supply Co.</div>
+          <label class="company-label">
+            <span class="sr">会社名</span>
+            <input id="company-name" maxlength="18" autocomplete="off" spellcheck="false">
+          </label>
+        </div>
+      </div>
+      <div class="stats" id="stats"></div>
+      <div class="phase">
+        <div id="phase-label" class="phase-label"></div>
+        <div id="phase-actions" class="phase-actions"></div>
+      </div>
+    </header>
+    <div class="goalbar" id="goalbar"></div>
+    <div id="layout">
+      <aside id="catalog" class="panel"></aside>
+      <main id="center">
+        <section id="map-wrap" class="map-wrap"></section>
+        <section id="log" class="log panel" aria-live="polite"></section>
+      </main>
+      <aside id="side" class="panel"></aside>
+    </div>
+    <div id="modal-root"></div>
+  </div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
