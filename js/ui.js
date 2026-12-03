@@ -246,6 +246,7 @@ function renderMap(state, previews) {
   }
   delete wrap.dataset.cam;
   delete wrap.dataset.at;
+  delete wrap.dataset.guest;
   delete wrap.dataset.hp;
   const ctx = buildContext(state, { variance: false });
   const cost = fixedCost(state.grid, ctx);
