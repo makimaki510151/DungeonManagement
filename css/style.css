@@ -177,7 +177,7 @@ button:focus-visible, input:focus-visible {
   letter-spacing: 0.14em;
   color: #c9ddd4;
 }
-.gate.is-now { color: #fff; }
+.gate.is-now { color: #1b3c32; background: #f3d48a; padding: 0 6px; }
 .floor {
   height: 76px;
   display: grid;
@@ -276,7 +276,13 @@ button:focus-visible, input:focus-visible {
   flex: none;
 }
 .token {
-  font-size: 16px;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  background: #1b3c32;
+  border-radius: 50%;
+  font-size: 13px;
   line-height: 1;
   animation: token-in 180ms ease-out;
 }
@@ -369,7 +375,7 @@ body[data-phase="over"] .dock { grid-template-columns: 1fr; }
 .room-note p { margin: 0 0 8px; }
 .hint { color: var(--muted); font-size: 13px; margin: 4px 0; }
 
-.transport { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.transport { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .night-who { margin: 0; font-family: var(--mincho); font-size: 22px; font-weight: 500; }
 
 .ticker {

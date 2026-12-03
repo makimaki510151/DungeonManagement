@@ -289,11 +289,9 @@ function renderMap(state, previews) {
   const guest = state.today?.visitors?.[state.selectedAdv];
   const warn = !ctx.closed && cost.total > state.gold;
   const noteBits = notes(state);
-  const looking = state.phase === "night"
-    ? "客が歩いている"
-    : state.phase === "prep"
-      ? (guest ? `${guest.name}の机上` : "客はまだいない")
-      : "昨夜の営業路";
+  const looking = state.phase === "prep"
+    ? (guest ? `${guest.name}の机上` : "客はまだいない")
+    : "昨夜の営業路";
   wrap.innerHTML = `
     <div class="map-head">
       <strong>営業路</strong>
