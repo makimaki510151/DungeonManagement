@@ -11,7 +11,7 @@ import {
 } from "./data.js";
 import { mulberry32, satisfactionOf, simulateDay } from "./sim.js";
 import { sfx } from "./sfx.js";
-import { bind, render } from "./ui.js";
+import { bind, noteMotion, render } from "./ui.js";
 import { buildContext, createNewState, freshNightMod, loadState, saveState } from "./state.js";
 
 let state = loadState() || createNewState();
@@ -123,6 +123,7 @@ function onRoom(f, c) {
     state.grid[src.f][src.c] = state.grid[f][c];
     state.grid[f][c] = a;
     state.selectedCell = { f, c };
+    noteMotion("place", f, c);
     pushLog("部屋の中身を入れ替えた。配置換えに費用はかからない。", "info");
     saveState(state);
     render(state);
@@ -151,6 +152,7 @@ function place(f, c, id) {
     return;
   }
   sfx.place();
+  noteMotion("place", f, c);
   state.gold -= pay;
   state.grid[f][c] = { id };
   state.selectedCell = { f, c };
@@ -165,6 +167,7 @@ function removeAt(f, c) {
   const cell = state.grid[f]?.[c];
   if (!cell) return;
   sfx.remove();
+  noteMotion("remove", f, c);
   const unit = CATALOG_BY_ID[cell.id];
   let refund = 0;
   if (!cell.temp && unit) {

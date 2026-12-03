@@ -16,6 +16,23 @@ import { sfx } from "./sfx.js";
 import { buildContext } from "./state.js";
 
 const PATH = buildPath();
+let motion = null;
+
+export function noteMotion(kind, f, c) {
+  motion = { kind, f, c };
+}
+
+function motionClass(f, c) {
+  if (!motion || motion.f !== f || motion.c !== c) return "";
+  return motion.kind === "remove" ? "is-lift" : "is-set";
+}
+
+function kick(el, cls) {
+  if (!el) return;
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+}
 
 export function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({
@@ -153,13 +170,21 @@ export function render(state) {
   renderSide(state, previews);
   renderLog(state);
   renderModal(state);
+  motion = null;
 }
 
 function renderStats(state) {
-  document.querySelector("#stats").innerHTML = `
+  const el = document.querySelector("#stats");
+  const gold = Math.round(state.gold).toLocaleString("ja-JP");
+  const rep = String(Math.round(state.rep));
+  const goldChanged = el.dataset.gold != null && el.dataset.gold !== gold;
+  const repChanged = el.dataset.rep != null && el.dataset.rep !== rep;
+  el.dataset.gold = gold;
+  el.dataset.rep = rep;
+  el.innerHTML = `
     <div><span>日</span><b>${state.day}</b></div>
-    <div><span>資金</span><b>${Math.round(state.gold).toLocaleString("ja-JP")}</b></div>
-    <div><span>評判</span><b>${Math.round(state.rep)}</b></div>
+    <div><span>資金</span><b class="${goldChanged ? "is-tick" : ""}">${gold}</b></div>
+    <div><span>評判</span><b class="${repChanged ? "is-tick" : ""}">${rep}</b></div>
   `;
 }
 
@@ -233,13 +258,18 @@ function renderMap(state, previews) {
         ? `<span class="pop ${esc(step.popClass || "")}">${esc(step.pop)}</span>`
         : "";
       const token = tokenHere === index && step ? `<span class="token">${step.emoji || "🧑"}</span>` : "";
+      const label = unit
+        ? `<span class="emoji">${unit.emoji}</span><span class="copy"><span class="rname">${esc(unit.name)}</span><span class="rstat">${esc(tileStat(unit))}</span></span>`
+        : `<span class="emoji">·</span><span class="copy"><span class="rname">空室</span></span>`;
       rooms += `
-        <button type="button" class="room ${unit ? kindClass(unit) : "is-empty"} ${selected ? "is-selected" : ""} ${mark} ${now} ${rest}" data-act="room" data-f="${f}" data-c="${c}">
-          <span class="idx">${String(index + 1).padStart(2, "0")}</span>
-          ${cell?.temp ? '<span class="badge">臨時</span>' : ""}
-          ${unit ? `<span class="emoji">${unit.emoji}</span><span class="rname">${esc(unit.name)}</span><span class="rstat">${esc(tileStat(unit))}</span>` : `<span class="emoji">·</span><span class="rname">空室</span>`}
-          <span class="arrow">${arrowFor(index)}</span>
-          ${pop}${token}
+        <button type="button" class="room ${unit ? kindClass(unit) : "is-empty"} ${selected ? "is-selected" : ""} ${mark} ${now} ${rest} ${motionClass(f, c)}" data-act="room" data-f="${f}" data-c="${c}">
+          <span class="room-top">
+            <span class="idx">${String(index + 1).padStart(2, "0")}</span>
+            ${pop}
+            ${cell?.temp ? '<span class="badge">臨時</span>' : ""}
+            <span class="arrow">${arrowFor(index)}</span>
+          </span>
+          <span class="room-main">${label}${token}</span>
         </button>
       `;
     }
@@ -268,6 +298,7 @@ function renderMap(state, previews) {
       <span class="${warn ? "warn" : ""}">固定費 ${yen(cost.total)}${warn ? " · 資金が足りない" : ""}</span>
     </div>
   `;
+  document.querySelector("#map-wrap .room.is-now")?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
 function tokenTarget(step) {
@@ -282,6 +313,7 @@ function renderSide(state, previews) {
   const root = document.querySelector("#side");
   if (state.phase === "night") {
     root.innerHTML = nightDock(state);
+    settleBars(root);
     return;
   }
   const visitors = state.today?.visitors || [];
@@ -297,13 +329,16 @@ function renderSide(state, previews) {
   const names = visitors.map((g, idx) => `
     <button type="button" class="who ${idx === i ? "is-on" : ""}" data-act="adv" data-i="${idx}">${esc(g.name)}</button>
   `).join("");
+  const fresh = root.dataset.who !== v.name;
+  root.dataset.who = v.name;
+  const pct = clampPct((v.hp / v.maxHp) * 100);
   root.innerHTML = `
     <p class="focus-kicker">いま見ている客</p>
     <div class="switcher">${names}</div>
-    <div class="focus">
+    <div class="focus ${fresh ? "is-fresh" : ""}">
       <h2>${v.emoji} ${esc(v.name)}</h2>
       <p class="focus-line">${esc(guestLine(v))}</p>
-      <div class="hp-row"><span>HP ${v.hp}</span><div class="bar" aria-hidden="true"><span style="width:${clampPct((v.hp / v.maxHp) * 100)}%"></span></div></div>
+      <div class="hp-row"><span>HP ${v.hp}</span><div class="bar" aria-hidden="true"><span style="width:${pct}%"></span></div></div>
       <p class="focus-result">${esc(plainOutcome(preview))}</p>
       ${v.note ? `<p class="hint">${esc(v.note)}</p>` : ""}
     </div>
@@ -329,16 +364,33 @@ function nightDock(state) {
   `).join("");
   const hp = live ? `${Math.max(0, Math.round(live.hp))} / ${live.maxHp}` : "—";
   const gold = live ? `${live.gold}G` : "—";
+  const pct = live ? clampPct((live.hp / live.maxHp) * 100) : 0;
+  const who = visitor?.name || "";
+  const root = document.querySelector("#side");
+  const fresh = root.dataset.who !== who;
+  root.dataset.who = who;
+  const prev = root.dataset.hp;
+  root.dataset.hp = String(pct);
   return `
     <div class="transport">
       <button type="button" class="btn" data-act="pause">${state.night?.paused ? "再開" : "止める"}</button>
       ${speeds}
       <button type="button" class="btn" data-act="skip-adv">この客を送る</button>
     </div>
-    <p class="night-who">${visitor ? `${visitor.emoji} ${esc(visitor.name)}` : "客はいない"}</p>
+    <p class="night-who ${fresh ? "is-fresh" : ""}">${visitor ? `${visitor.emoji} ${esc(visitor.name)}` : "客はいない"}</p>
     <p class="focus-line">HP ${hp} · 所持 ${gold}</p>
-    ${live ? `<div class="bar" aria-hidden="true"><span style="width:${clampPct((live.hp / live.maxHp) * 100)}%"></span></div>` : ""}
+    ${live ? `<div class="bar night-bar" aria-hidden="true"><span data-from="${prev ?? pct}" data-to="${pct}" style="width:${prev ?? pct}%"></span></div>` : ""}
   `;
+}
+
+function settleBars(root) {
+  root.querySelectorAll(".bar span[data-to]").forEach((span) => {
+    const to = span.dataset.to;
+    if (span.style.width === `${to}%`) return;
+    requestAnimationFrame(() => {
+      span.style.width = `${to}%`;
+    });
+  });
 }
 
 function liveOf(state, index, visitor) {
@@ -379,11 +431,12 @@ function roomNote(state, previews) {
 
 function renderLog(state) {
   const el = document.querySelector("#log");
-  if (state.phase === "night" && state.night) {
-    el.textContent = state.night.steps[state.night.cursor - 1]?.text || "扉が開く。";
-    return;
-  }
-  el.textContent = state.log[0]?.text || "";
+  const text = state.phase === "night" && state.night
+    ? (state.night.steps[state.night.cursor - 1]?.text || "扉が開く。")
+    : (state.log[0]?.text || "");
+  if (el.textContent === text) return;
+  el.textContent = text;
+  kick(el, "is-fresh");
 }
 
 function renderModal(state) {
@@ -405,7 +458,10 @@ function renderModal(state) {
     root.innerHTML = "";
     return;
   }
-  root.innerHTML = `<div class="modal-back"><div class="modal" role="dialog" aria-modal="true">${inner}</div></div>`;
+  root.innerHTML = `<div class="modal-back"><div class="modal" role="dialog" aria-modal="true"><div class="modal-scroll">${inner}</div></div></div>`;
+  const scroll = root.querySelector(".modal-scroll");
+  const actions = scroll?.querySelector(".modal-actions");
+  if (actions) root.querySelector(".modal").appendChild(actions);
 }
 
 function helpHtml() {
