@@ -11,6 +11,7 @@ import {
 } from "./data.js";
 import { mulberry32, satisfactionOf, simulateDay } from "./sim.js";
 import { sfx } from "./sfx.js";
+import { paceMs } from "./theater.js";
 import { bind, noteMotion, render } from "./ui.js";
 import { buildContext, createNewState, freshNightMod, loadState, saveState } from "./state.js";
 
@@ -230,8 +231,7 @@ function play() {
   night.cursor += 1;
   sfx.step(night.steps[night.cursor - 1], night.speed);
   render(state);
-  const delay = { 1: 1100, 2: 520, 4: 220 }[night.speed] || 1100;
-  timer = setTimeout(play, delay);
+  timer = setTimeout(play, paceMs(state));
 }
 
 function togglePause() {

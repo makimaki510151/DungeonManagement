@@ -540,7 +540,7 @@ body[data-phase="night"] .map-wrap {
   padding: 0;
   background: #1b3c32;
 }
-.theater { --beat: 0.9s; color: #f4efe6; }
+.theater { --travel: 1.7s; --act: 0.72s; color: #f4efe6; }
 .theater-hud {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -576,7 +576,7 @@ body[data-phase="night"] .map-wrap {
   display: block;
   height: 100%;
   background: #c4452d;
-  transition: width calc(var(--beat) * 0.45) linear;
+  transition: width 0.45s linear;
 }
 .theater-meta { font-size: 12px; color: #d5e4dc; }
 .theater-queue { display: flex; gap: 6px; }
@@ -595,7 +595,7 @@ body[data-phase="night"] .map-wrap {
 .theater-track {
   position: relative;
   height: 100%;
-  transition: transform calc(var(--beat) * 0.55) linear;
+  transition: transform var(--travel) cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 .sky { position: absolute; inset: 0; background: #1b3c32; }
 .ground {
@@ -635,7 +635,7 @@ body[data-phase="night"] .map-wrap {
 }
 .hero, .prop { position: absolute; bottom: 22%; z-index: 2; width: 76px; height: 76px; }
 .prop { right: 20px; }
-.hero { transition: left calc(var(--beat) * 0.55) linear; z-index: 3; }
+.hero { transition: left var(--travel) cubic-bezier(0.22, 0.61, 0.36, 1); z-index: 3; }
 .actor { position: relative; width: 100%; height: 100%; }
 .hero::before, .prop::before {
   content: "";
@@ -698,11 +698,11 @@ body[data-phase="night"] .map-wrap {
 }
 .hero[data-pose="walk"] .actor,
 .hero[data-pose="hurt"] .actor { animation: bob 0.55s ease-in-out infinite; }
-.hero[data-pose="hurt"] .sprite-lg { animation: recoil calc(var(--beat) * 0.42) ease calc(var(--beat) * 0.55) both; }
-.hero[data-pose="cheer"] .sprite-lg { animation: hop calc(var(--beat) * 0.45) ease calc(var(--beat) * 0.55) both; }
+.hero[data-pose="hurt"] .sprite-lg { animation: recoil var(--act) ease calc(var(--travel) * 0.82) both; }
+.hero[data-pose="cheer"] .sprite-lg { animation: hop var(--act) ease calc(var(--travel) * 0.82) both; }
 .hero[data-pose="down"] .sprite-lg { transform: rotate(78deg); transform-origin: 60% 80%; }
-.hero[data-pose="back"] .actor { transform: scaleX(-1); }
-.prop[data-pose="strike"] .sprite-lg { animation: lunge calc(var(--beat) * 0.42) ease calc(var(--beat) * 0.55) both; }
+.hero[data-pose="back"] .sprite-lg { transform: scaleX(-1); }
+.prop[data-pose="strike"] .sprite-lg { animation: lunge var(--act) ease calc(var(--travel) * 0.82) both; }
 .prop[data-pose="talk"] .actor { animation: bob 0.7s ease-in-out infinite; }
 .sprite {
   display: inline-grid;

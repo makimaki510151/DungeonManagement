@@ -124,6 +124,29 @@ function bubble(text, side) {
   return `<p class="bubble bubble-${side}">${esc(text)}</p>`;
 }
 
+function pace(state) {
+  const night = state.night;
+  const speed = night?.speed || 1;
+  const step = night?.steps?.[night.cursor - 1] || null;
+  const prev = night?.steps?.[night.cursor - 2] || null;
+  const sameGuest = !!(prev && step && prev.advIndex === step.advIndex);
+  const rooms = sameGuest ? Math.max(1, Math.abs(stopOf(hereOf(step)) - stopOf(hereOf(prev)))) : 0;
+  const base = speed >= 4 ? 0.42 : speed === 2 ? 0.9 : 1.7;
+  const perRoom = speed >= 4 ? 0.2 : speed === 2 ? 0.42 : 0.8;
+  const raw = rooms === 0 ? 0 : base + Math.max(0, rooms - 1) * perRoom;
+  const travel = Math.round(raw * 100) / 100;
+  const read = speed >= 4 ? 0.5 : speed === 2 ? 0.95 : 1.8;
+  const quiet = step && (step.kind === "empty" || step.kind === "rest");
+  const hold = quiet ? (speed >= 4 ? 0.16 : speed === 2 ? 0.28 : 0.45) : read;
+  const act = speed >= 4 ? 0.34 : speed === 2 ? 0.52 : 0.72;
+  return { travel, hold, act };
+}
+
+export function paceMs(state) {
+  const { travel, hold } = pace(state);
+  return Math.round((travel + hold) * 1000);
+}
+
 export function theaterHtml(state) {
   const step = state.night?.steps?.[state.night.cursor - 1] || null;
   const here = hereOf(step);
@@ -132,8 +155,7 @@ export function theaterHtml(state) {
   const arch = visitor?.arch || "rookie";
   const unit = unitAt(state, here);
   const pose = heroPose(step);
-  const speed = state.night?.speed || 1;
-  const beat = speed >= 4 ? 0.22 : speed === 2 ? 0.48 : 0.9;
+  const timing = pace(state);
   const heroW = 76;
   const heroPx = unit && typeof here === "number"
     ? LEAD + (at + 1) * STOP - 20 - heroW - 44 - heroW
@@ -149,7 +171,7 @@ export function theaterHtml(state) {
     const placed = cell ? CATALOG_BY_ID[cell.id] : null;
     const live = i === here;
     const prop = placed
-      ? `<div class="prop" data-pose="${live ? foePose(step) : "idle"}"><div class="actor">${sprite(placed.id, placed.emoji, placed.name, "lg")}${live ? bubble(foeTalk, "foe") : ""}</div></div>`
+      ? `<div class="prop" data-pose="${live ? foePose(step) : "idle"}">${live ? bubble(foeTalk, "foe") : ""}<div class="actor">${sprite(placed.id, placed.emoji, placed.name, "lg")}</div></div>`
       : `<span class="sign">${i + 1}</span>`;
     stops.push(`<div class="stop ${live ? "is-live" : ""} ${placed ? "" : "is-empty"}" style="width:${STOP}px">${prop}</div>`);
   });
@@ -174,7 +196,7 @@ export function theaterHtml(state) {
   const faceId = visitor ? `arch-${arch}` : "closed";
   const faceName = visitor?.name || "休業";
   return `
-    <div class="theater" style="--beat:${beat}s">
+    <div class="theater" style="--travel:${timing.travel}s;--act:${timing.act}s">
       <div class="theater-hud">
         <div class="theater-who">
           ${sprite(faceId, face, faceName, "sm")}
@@ -187,18 +209,16 @@ export function theaterHtml(state) {
       </div>
       <div class="theater-view">
         <div class="theater-world" style="width:${LEAD + (PATH.length + 2) * STOP}px">
-          <div class="theater-track" data-at="${heroPx}">
+          <div class="theater-track" data-at="${heroPx}" data-guest="${esc(visitor?.uid || faceName)}">
             <div class="sky"></div>
             <div class="ground"></div>
             <div class="stops" style="padding-left:${LEAD}px">${stops.join("")}</div>
             ${closed ? `<p class="closed-sign">本日休業</p>` : ""}
             ${visitor ? `
               <div class="hero" data-pose="${pose}">
-                <div class="actor">
-                  ${dmg}
-                  ${bubble(heroTalk, "hero")}
-                  ${sprite(faceId, face, faceName, "lg")}
-                </div>
+                ${dmg}
+                ${bubble(heroTalk, "hero")}
+                <div class="actor">${sprite(faceId, face, faceName, "lg")}</div>
               </div>` : ""}
           </div>
         </div>
@@ -222,9 +242,11 @@ export function mountTheater(root) {
   const scale = Math.min(2.5, Math.max(1.15, w / (STOP * 1.5)));
   const screenHero = Math.round(Math.max(88, Math.min(w * 0.3, 280)));
   const cam = Math.round(screenHero / scale - Number(at));
+  const guest = track.dataset.guest || "";
+  const sameGuest = root.dataset.guest === guest;
   const prevCam = root.dataset.cam;
   const prevAt = root.dataset.at;
-  const hop = prevCam != null && (prevCam !== String(cam) || prevAt !== at);
+  const hop = sameGuest && prevCam != null && (prevCam !== String(cam) || prevAt !== at);
   world.style.transform = `scale(${scale})`;
   if (!hop) {
     track.style.transition = "none";
@@ -250,5 +272,6 @@ export function mountTheater(root) {
   }
   root.dataset.cam = String(cam);
   root.dataset.at = at;
+  root.dataset.guest = guest;
   if (to) root.dataset.hp = to;
 }
