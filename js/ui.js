@@ -13,7 +13,9 @@ import {
 } from "./data.js";
 import { buildPath, fixedCost, simulateAdventurer } from "./sim.js";
 import { sfx } from "./sfx.js";
+import { sprite } from "./sprites.js";
 import { buildContext } from "./state.js";
+import { mountTheater, theaterHtml } from "./theater.js";
 
 const PATH = buildPath();
 let motion = null;
@@ -223,7 +225,7 @@ function renderCatalog(state) {
   const tool = state.selectedId ? CATALOG_BY_ID[state.selectedId] : null;
   const cards = owned.map((u) => `
     <button type="button" class="card ${state.selectedId === u.id ? "is-on" : ""}" data-act="tool" data-id="${u.id}">
-      <span class="emoji">${u.emoji}</span>
+      ${sprite(u.id, u.emoji, u.name, "sm")}
       <span class="name">${esc(u.name)}</span>
       <span class="meta">${u.cost}G</span>
     </button>
@@ -236,6 +238,15 @@ function renderCatalog(state) {
 }
 
 function renderMap(state, previews) {
+  const wrap = document.querySelector("#map-wrap");
+  if (state.phase === "night") {
+    wrap.innerHTML = theaterHtml(state);
+    mountTheater(wrap);
+    return;
+  }
+  delete wrap.dataset.cam;
+  delete wrap.dataset.at;
+  delete wrap.dataset.hp;
   const ctx = buildContext(state, { variance: false });
   const cost = fixedCost(state.grid, ctx);
   const preview = previews[state.selectedAdv] || null;
@@ -257,9 +268,9 @@ function renderMap(state, previews) {
       const pop = step && step.pathIndex === index && step.pop
         ? `<span class="pop ${esc(step.popClass || "")}">${esc(step.pop)}</span>`
         : "";
-      const token = tokenHere === index && step ? `<span class="token">${step.emoji || "🧑"}</span>` : "";
+      const token = tokenHere === index && step ? `<span class="token">${sprite(`arch-${step.arch || "guest"}`, step.emoji || "🧑", step.name || "客", "sm")}</span>` : "";
       const label = unit
-        ? `<span class="emoji">${unit.emoji}</span><span class="copy"><span class="rname">${esc(unit.name)}</span><span class="rstat">${esc(tileStat(unit))}</span></span>`
+        ? `${sprite(unit.id, unit.emoji, unit.name, "sm")}<span class="copy"><span class="rname">${esc(unit.name)}</span><span class="rstat">${esc(tileStat(unit))}</span></span>`
         : `<span class="emoji">·</span><span class="copy"><span class="rname">空室</span></span>`;
       rooms += `
         <button type="button" class="room ${unit ? kindClass(unit) : "is-empty"} ${selected ? "is-selected" : ""} ${mark} ${now} ${rest} ${motionClass(f, c)}" data-act="room" data-f="${f}" data-c="${c}">
@@ -283,7 +294,7 @@ function renderMap(state, previews) {
     : state.phase === "prep"
       ? (guest ? `${guest.name}の机上` : "客はまだいない")
       : "昨夜の営業路";
-  document.querySelector("#map-wrap").innerHTML = `
+  wrap.innerHTML = `
     <div class="map-head">
       <strong>営業路</strong>
       <span>${esc(looking)}</span>
@@ -336,7 +347,7 @@ function renderSide(state, previews) {
     <p class="focus-kicker">いま見ている客</p>
     <div class="switcher">${names}</div>
     <div class="focus ${fresh ? "is-fresh" : ""}">
-      <h2>${v.emoji} ${esc(v.name)}</h2>
+      <h2>${sprite(`arch-${v.arch || "guest"}`, v.emoji, v.name, "sm")} ${esc(v.name)}</h2>
       <p class="focus-line">${esc(guestLine(v))}</p>
       <div class="hp-row"><span>HP ${v.hp}</span><div class="bar" aria-hidden="true"><span style="width:${pct}%"></span></div></div>
       <p class="focus-result">${esc(plainOutcome(preview))}</p>
@@ -377,7 +388,7 @@ function nightDock(state) {
       ${speeds}
       <button type="button" class="btn" data-act="skip-adv">この客を送る</button>
     </div>
-    <p class="night-who ${fresh ? "is-fresh" : ""}">${visitor ? `${visitor.emoji} ${esc(visitor.name)}` : "客はいない"}</p>
+    <p class="night-who ${fresh ? "is-fresh" : ""}">${visitor ? `${sprite(`arch-${visitor.arch || "guest"}`, visitor.emoji, visitor.name, "sm")} ${esc(visitor.name)}` : "客はいない"}</p>
     <p class="focus-line">HP ${hp} · 所持 ${gold}</p>
     ${live ? `<div class="bar night-bar" aria-hidden="true"><span data-from="${prev ?? pct}" data-to="${pct}" style="width:${prev ?? pct}%"></span></div>` : ""}
   `;
@@ -421,7 +432,7 @@ function roomNote(state, previews) {
   const refund = placed.temp ? 0 : Math.floor(unit.cost * 0.5);
   return `
     <div class="room-note">
-      <h3>${unit.emoji} ${esc(unit.name)}</h3>
+      <h3>${sprite(unit.id, unit.emoji, unit.name, "sm")} ${esc(unit.name)}</h3>
       <p>${esc(unit.blurb)}</p>
       <p class="hint">${esc(reach)}</p>
       <button type="button" class="btn danger" data-act="remove" data-f="${cell.f}" data-c="${cell.c}">撤去して ${refund}G 戻す</button>
@@ -493,7 +504,7 @@ function techHtml(state) {
       : `<button type="button" class="btn ${state.kp >= u.kp ? "primary" : ""}" data-act="unlock" data-id="${u.id}" ${state.kp >= u.kp ? "" : "disabled"}>${u.kp} KP</button>`;
     return `
       <div class="unlock-row">
-        <div>${u.emoji}</div>
+        <div>${sprite(u.id, u.emoji, u.name, "sm")}</div>
         <div><b>${esc(u.name)}</b><div class="hint">${esc(u.blurb)} ${esc(unitStatLine(u))}</div></div>
         <div>${btn}</div>
       </div>
@@ -628,5 +639,12 @@ export function bind(actions) {
       e.preventDefault();
       actions.pause?.();
     }
+  });
+  window.addEventListener("resize", () => {
+    if (document.body.dataset.phase !== "night") return;
+    const wrap = document.querySelector("#map-wrap");
+    if (!wrap?.querySelector(".theater-world")) return;
+    delete wrap.dataset.cam;
+    mountTheater(wrap);
   });
 }
