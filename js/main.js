@@ -230,16 +230,19 @@ function play() {
   night.cursor += 1;
   sfx.step(night.steps[night.cursor - 1], night.speed);
   render(state);
-  const delay = { 1: 640, 2: 300, 4: 140 }[night.speed] || 640;
+  const delay = { 1: 1100, 2: 520, 4: 220 }[night.speed] || 1100;
   timer = setTimeout(play, delay);
 }
 
 function togglePause() {
   if (state.phase !== "night" || !state.night || state.night.applied) return;
   state.night.paused = !state.night.paused;
-  if (state.night.paused) clearTimeout(timer);
-  else play();
-  render(state);
+  if (state.night.paused) {
+    clearTimeout(timer);
+    render(state);
+  } else {
+    play();
+  }
 }
 
 function skipAdventurer() {
