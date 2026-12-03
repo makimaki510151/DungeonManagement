@@ -7,13 +7,12 @@ import {
   GOAL_DAY,
   GOAL_GOLD,
   GOAL_REP,
-  GROUPS,
   INVESTORS,
   ROOMS,
-  groupOf,
   unitStatLine,
 } from "./data.js";
 import { buildPath, fixedCost, simulateAdventurer } from "./sim.js";
+import { sfx } from "./sfx.js";
 import { buildContext } from "./state.js";
 
 const PATH = buildPath();
@@ -81,11 +80,15 @@ function marksFor(preview) {
   return marks;
 }
 
-function outcomeLine(a) {
-  if (!a) return "机上: —";
-  const where = a.outcome === "death" ? "死亡" : a.outcome === "clear" ? "踏破" : a.roomsCleared === 0 ? "門前" : "引き返し";
-  const ideal = a.ideal ? "・理想" : "";
-  return `机上: ${where}${ideal} / 購入${a.book.purchases} / 残${a.gold}G`;
+function plainOutcome(a) {
+  if (!a) return "まだ机上を引けない";
+  const n = a.book.purchases;
+  if (a.outcome === "death") return "この並びだと、力尽きる";
+  if (a.outcome === "retreat" && a.roomsCleared === 0) return "この並びだと、入口で引き返す";
+  if (a.outcome === "retreat") return n ? `薬を${n}本買って引き返す` : "何も買わずに引き返す";
+  if (a.ideal) return `薬を${n}本買い、理想の口コミで帰る`;
+  if (!n) return "無事に帰るが、薬は買わない";
+  return `薬を${n}本買って踏破する`;
 }
 
 function arrowFor(index) {
@@ -137,6 +140,7 @@ function currentStep(state) {
 }
 
 export function render(state) {
+  document.body.dataset.phase = state.phase || "prep";
   const name = document.querySelector("#company-name");
   if (name && document.activeElement !== name && name.value !== state.company) name.value = state.company;
 
@@ -152,80 +156,57 @@ export function render(state) {
 }
 
 function renderStats(state) {
-  const rep = Math.round(state.rep);
   document.querySelector("#stats").innerHTML = `
-    <div class="stat"><span>日数</span><b>${state.day}</b></div>
-    <div class="stat gold"><span>資金</span><b>${yen(state.gold)}</b></div>
-    <div class="stat rep"><span>評判</span><b>${rep}</b></div>
-    <div class="stat kp"><span>技術点</span><b>${state.kp} KP</b></div>
+    <div><span>日</span><b>${state.day}</b></div>
+    <div><span>資金</span><b>${Math.round(state.gold).toLocaleString("ja-JP")}</b></div>
+    <div><span>評判</span><b>${Math.round(state.rep)}</b></div>
   `;
 }
 
 function renderGoal(state) {
-  const dayOk = state.day >= GOAL_DAY;
-  const goldOk = state.gold >= GOAL_GOLD;
-  const repOk = state.rep >= GOAL_REP;
-  const mark = (ok, text) => `<span class="${ok ? "ok" : "wait"}">${ok ? "達成" : "未達"} ${text}</span>`;
-  document.querySelector("#goalbar").innerHTML = `
-    <span>全滅させるな。財布だけ空にして帰せ。</span>
-    <span>
-      ${state.milestone ? '<span class="ok">中堅認定</span>' : "創業目標"}
-      ${mark(dayOk, `${GOAL_DAY}日`)}
-      ${mark(goldOk, yen(GOAL_GOLD))}
-      ${mark(repOk, `評判${GOAL_REP}`)}
-    </span>
-  `;
+  const el = document.querySelector("#goalbar");
+  el.textContent = state.milestone
+    ? "中堅の認定は済んでいる。営業は続けられる。"
+    : `死なせず財布を空に。目標は${GOAL_DAY}日で${yen(GOAL_GOLD)}、評判${GOAL_REP}。`;
 }
 
 function renderPhase(state) {
-  const label = document.querySelector("#phase-label");
-  const actions = document.querySelector("#phase-actions");
-  const phaseName = { prep: "昼・仕込み", night: "夜・営業", report: "決算", over: "倒産" }[state.phase] || state.phase;
-  label.textContent = `第${state.day}日  ${phaseName}`;
-  const buttons = [];
-  buttons.push(`<button type="button" class="btn ghost" data-act="modal" data-type="help">ヘルプ</button>`);
-  buttons.push(`<button type="button" class="btn ghost" data-act="modal" data-type="tech">技術</button>`);
-  buttons.push(`<button type="button" class="btn ghost" data-act="modal" data-type="investors">出資</button>`);
-  buttons.push(`<button type="button" class="btn ghost" data-act="modal" data-type="ledger">台帳</button>`);
+  const phaseName = { prep: "仕込み", night: "営業中", report: "決算", over: "倒産" }[state.phase] || "";
+  document.querySelector("#phase-label").textContent = phaseName;
+  document.querySelector("#quiet").innerHTML = `
+    <button type="button" data-act="modal" data-type="help">ヘルプ</button>
+    <button type="button" data-act="modal" data-type="tech">技術 ${state.kp}</button>
+    <button type="button" data-act="modal" data-type="investors">出資</button>
+    <button type="button" data-act="modal" data-type="ledger">台帳</button>
+    <button type="button" data-act="mute">${sfx.label()}</button>
+    <button type="button" data-act="modal" data-type="confirm-reset">最初から</button>
+  `;
+  let primary = "";
   if (state.phase === "prep" && !state.gameOver) {
-    const labelText = state.nightMod?.closed ? "休業のまま夜を終える" : "夜の営業を開始";
-    buttons.push(`<button type="button" class="btn primary" data-act="start">${labelText}</button>`);
+    const labelText = state.nightMod?.closed ? "休業で終える" : "夜をはじめる";
+    primary = `<button type="button" class="btn primary" data-act="start">${labelText}</button>`;
   } else if (state.phase === "night" && state.night) {
-    buttons.push(`<button type="button" class="btn" data-act="pause">${state.night.paused ? "再開" : "一時停止"}</button>`);
-    for (const sp of [1, 2, 4]) {
-      buttons.push(`<button type="button" class="btn ${state.night.speed === sp ? "primary" : ""}" data-act="speed" data-n="${sp}">${sp}x</button>`);
-    }
-    buttons.push(`<button type="button" class="btn" data-act="skip-adv">この客を送る</button>`);
-    buttons.push(`<button type="button" class="btn" data-act="skip">結果へ</button>`);
+    primary = `<button type="button" class="btn primary" data-act="skip">結果を見る</button>`;
   } else if (state.phase === "report" || state.phase === "over") {
-    buttons.push(`<button type="button" class="btn primary" data-act="modal" data-type="report">日報を見る</button>`);
+    primary = `<button type="button" class="btn primary" data-act="modal" data-type="report">日報</button>`;
   }
-  buttons.push(`<button type="button" class="btn ghost" data-act="modal" data-type="confirm-reset">最初から</button>`);
-  actions.innerHTML = buttons.join("");
+  document.querySelector("#phase-actions").innerHTML = primary;
 }
 
 function renderCatalog(state) {
-  const group = state.catalogGroup || "all";
-  const items = CATALOG.filter((u) => group === "all" || groupOf(u) === group);
-  const tabs = GROUPS.map((g) => `
-    <button type="button" class="tab ${g.id === group ? "is-on" : ""}" data-act="group" data-id="${g.id}">${g.name}</button>
+  const owned = CATALOG.filter((u) => state.unlocks.includes(u.id));
+  const tool = state.selectedId ? CATALOG_BY_ID[state.selectedId] : null;
+  const cards = owned.map((u) => `
+    <button type="button" class="card ${state.selectedId === u.id ? "is-on" : ""}" data-act="tool" data-id="${u.id}">
+      <span class="emoji">${u.emoji}</span>
+      <span class="name">${esc(u.name)}</span>
+      <span class="meta">${u.cost}G</span>
+    </button>
   `).join("");
-  const cards = items.map((u) => {
-    const locked = !state.unlocks.includes(u.id);
-    const on = state.selectedId === u.id;
-    return `
-      <button type="button" class="card ${locked ? "is-locked" : ""} ${on ? "is-on" : ""}" data-act="${locked ? "unlock" : "tool"}" data-id="${u.id}">
-        <span class="emoji">${u.emoji}</span>
-        <span class="name">${esc(u.name)}</span>
-        <span class="meta">${locked ? `未解放・${u.kp} KP` : `${unitStatLine(u)} / ${u.cost}G・維持${u.upkeep}`}</span>
-      </button>
-    `;
-  }).join("");
+  const lead = tool ? `${tool.name} · 置く部屋を選ぶ` : "仕入れ";
   document.querySelector("#catalog").innerHTML = `
-    <h2 class="panel-title">仕入れ</h2>
-    <p class="hint">選んで部屋へ。もう一度押すと解除。配置の入れ替えは無料、撤去は半額。</p>
-    <div class="tabs">${tabs}</div>
-    ${cards}
+    <p class="dock-kicker">${esc(lead)}</p>
+    <div class="strip">${cards}<button type="button" class="card more" data-act="modal" data-type="tech">技術を見る</button></div>
   `;
 }
 
@@ -264,24 +245,27 @@ function renderMap(state, previews) {
     }
     rows += `<div class="floor floor-${f}"><div class="floor-label">${FLOOR_NAMES[f]}</div><div class="rooms">${rooms}</div></div>`;
   }
-  const tool = state.selectedId ? CATALOG_BY_ID[state.selectedId] : null;
   const guest = state.today?.visitors?.[state.selectedAdv];
   const warn = !ctx.closed && cost.total > state.gold;
   const noteBits = notes(state);
+  const looking = state.phase === "night"
+    ? "客が歩いている"
+    : state.phase === "prep"
+      ? (guest ? `${guest.name}の机上` : "客はまだいない")
+      : "昨夜の営業路";
   document.querySelector("#map-wrap").innerHTML = `
     <div class="map-head">
       <strong>営業路</strong>
-      <span>${guest ? `${esc(guest.emoji)} ${esc(guest.name)} の机上（夜は±14%）` : "客はまだいない"}</span>
+      <span>${esc(looking)}</span>
     </div>
-    ${noteBits.length ? `<div class="notes">${noteBits.map((n) => `<span>${esc(n)}</span>`).join("")}</div>` : ""}
+    ${noteBits.length ? `<p class="tonight">${esc(noteBits.join(" · "))}</p>` : ""}
     <div class="gates">
-      <div class="gate ${tokenHere === "entrance" ? "is-now" : ""}">入口 ${tokenHere === "entrance" && step ? step.emoji : ""}</div>
-      <div class="gate ${tokenHere === "exit" ? "is-now" : ""}">最深の出口 ${tokenHere === "exit" && step ? step.emoji : ""}</div>
+      <div class="gate ${tokenHere === "entrance" ? "is-now" : ""}">入口${tokenHere === "entrance" && step ? ` ${step.emoji}` : ""}</div>
+      <div class="gate ${tokenHere === "exit" ? "is-now" : ""}">出口${tokenHere === "exit" && step ? ` ${step.emoji}` : ""}</div>
     </div>
-    ${rows}
+    <div class="floors">${rows}</div>
     <div class="map-foot">
-      <span>${tool ? `配置モード: ${tool.emoji}${tool.name}` : "部屋をクリックで詳細。右クリックで撤去。"}</span>
-      <span class="${warn ? "warn" : ""}">今夜の固定費 ${yen(cost.total)}（本部${cost.hq} + 維持${cost.upkeep}）${warn ? " / 資金が足りない" : ""}</span>
+      <span class="${warn ? "warn" : ""}">固定費 ${yen(cost.total)}${warn ? " · 資金が足りない" : ""}</span>
     </div>
   `;
 }
@@ -295,33 +279,65 @@ function tokenTarget(step) {
 }
 
 function renderSide(state, previews) {
+  const root = document.querySelector("#side");
+  if (state.phase === "night") {
+    root.innerHTML = nightDock(state);
+    return;
+  }
   const visitors = state.today?.visitors || [];
-  const cards = visitors.map((v, i) => {
-    const live = liveOf(state, i, v);
-    const hpPct = clampPct((live.hp / live.maxHp) * 100);
-    const preview = previews[i];
-    const on = state.selectedAdv === i;
-    const liveNow = state.phase === "night" && state.night && state.night.steps[state.night.cursor - 1]?.advIndex === i;
-    return `
-      <button type="button" class="guest ${on ? "is-on" : ""} ${liveNow ? "is-live" : ""}" data-act="adv" data-i="${i}">
-        <div class="guest-top"><span class="who">${v.emoji} ${esc(v.name)}</span><span>${live.gold}G</span></div>
-        <div class="tags">
-          ${v.repeater ? '<span class="tag hot">リピーター</span>' : ""}
-          <span class="tag">${trait(v.caution)} / ${greedWord(v.greed)}</span>
-          <span class="tag">購入 ${Math.round(v.buyLine * 100)}%以下</span>
-          ${v.regen ? `<span class="tag">自己回復 ${v.regen}</span>` : ""}
-        </div>
-        <div class="bar-label"><span>HP ${Math.max(0, Math.round(live.hp))}/${v.maxHp}</span><span>攻${v.atk} 防${v.def}</span></div>
-        <div class="bar"><span style="width:${hpPct}%"></span></div>
-        ${state.phase === "prep" ? `<div class="preview-line">${esc(outcomeLine(preview))}</div>` : ""}
-        ${v.note ? `<div class="hint">${esc(v.note)}</div>` : ""}
-      </button>
-    `;
-  }).join("");
-  document.querySelector("#side").innerHTML = `
-    <h2 class="panel-title">今日の客 <span class="hint">${visitors.length}人</span></h2>
-    ${cards || `<p class="hint">客はいない。</p>`}
-    ${detailHtml(state, previews)}
+  if (!visitors.length) {
+    root.innerHTML = `<p class="hint">今日の客はいない。</p>`;
+    return;
+  }
+  const i = Math.min(state.selectedAdv || 0, visitors.length - 1);
+  const v = visitors[i];
+  const preview = state.phase === "report" || state.phase === "over"
+    ? state.night?.summary?.adventures?.[i]
+    : previews[i];
+  const names = visitors.map((g, idx) => `
+    <button type="button" class="who ${idx === i ? "is-on" : ""}" data-act="adv" data-i="${idx}">${esc(g.name)}</button>
+  `).join("");
+  root.innerHTML = `
+    <p class="focus-kicker">いま見ている客</p>
+    <div class="switcher">${names}</div>
+    <div class="focus">
+      <h2>${v.emoji} ${esc(v.name)}</h2>
+      <p class="focus-line">${esc(guestLine(v))}</p>
+      <div class="hp-row"><span>HP ${v.hp}</span><div class="bar" aria-hidden="true"><span style="width:${clampPct((v.hp / v.maxHp) * 100)}%"></span></div></div>
+      <p class="focus-result">${esc(plainOutcome(preview))}</p>
+      ${v.note ? `<p class="hint">${esc(v.note)}</p>` : ""}
+    </div>
+    ${roomNote(state, previews)}
+  `;
+}
+
+function guestLine(v) {
+  const bits = [`${trait(v.caution)}`, `${greedWord(v.greed)}`, `所持 ${v.gold}G`, `薬は${Math.round(v.buyLine * 100)}%以下`];
+  if (v.regen) bits.push("自分で少し回復");
+  if (v.repeater) bits.unshift("再訪");
+  return bits.join(" · ");
+}
+
+function nightDock(state) {
+  const step = currentStep(state);
+  const index = step?.advIndex ?? 0;
+  const visitor = state.today?.visitors?.[index];
+  const live = visitor ? liveOf(state, index, visitor) : null;
+  const speed = state.night?.speed || 1;
+  const speeds = [1, 2, 4].map((n) => `
+    <button type="button" class="btn ${speed === n ? "is-on" : ""}" data-act="speed" data-n="${n}">${n}倍</button>
+  `).join("");
+  const hp = live ? `${Math.max(0, Math.round(live.hp))} / ${live.maxHp}` : "—";
+  const gold = live ? `${live.gold}G` : "—";
+  return `
+    <div class="transport">
+      <button type="button" class="btn" data-act="pause">${state.night?.paused ? "再開" : "止める"}</button>
+      ${speeds}
+      <button type="button" class="btn" data-act="skip-adv">この客を送る</button>
+    </div>
+    <p class="night-who">${visitor ? `${visitor.emoji} ${esc(visitor.name)}` : "客はいない"}</p>
+    <p class="focus-line">HP ${hp} · 所持 ${gold}</p>
+    ${live ? `<div class="bar" aria-hidden="true"><span style="width:${clampPct((live.hp / live.maxHp) * 100)}%"></span></div>` : ""}
   `;
 }
 
@@ -337,57 +353,37 @@ function liveOf(state, index, visitor) {
   return visitor;
 }
 
-function detailHtml(state, previews) {
+function roomNote(state, previews) {
   const cell = state.selectedCell;
-  if (!cell) {
-    return `<div class="detail"><p class="hint">部屋を選ぶと、選択中の客がそこで何をするか出ます。</p></div>`;
-  }
+  if (!cell || state.phase !== "prep") return "";
   const placed = state.grid[cell.f][cell.c];
   const unit = placed ? CATALOG_BY_ID[placed.id] : null;
   const index = PATH.findIndex((p) => p.f === cell.f && p.c === cell.c);
   const preview = previews[state.selectedAdv];
   const step = preview?.steps?.find((s) => s.pathIndex === index && s.kind !== "poison" && s.kind !== "regen");
   const reached = preview?.steps?.some((s) => s.pathIndex === index);
-  let body = "";
+  const reach = reached && step ? step.text : "この客はここまで来ない。";
   if (!unit) {
-    body = `<h3>空室 ${index + 1}</h3><p class="hint">通路。客は素通りする。</p>`;
-  } else {
-    const refund = placed.temp ? 0 : Math.floor(unit.cost * 0.5);
-    const ctx = buildContext(state, { variance: false });
-    const tonight = [];
-    if ((unit.kind === "shop" || unit.kind === "inn") && ctx.priceMul !== 1) {
-      tonight.push(`今夜の売価 ${Math.max(1, Math.round(unit.price * ctx.priceMul))}G`);
-    }
-    if (unit.kind === "monster" && ctx.threatMul !== 1) {
-      tonight.push(`今夜の脅威 ${Math.max(1, Math.round(unit.threat * ctx.threatMul))}`);
-    }
-    if (unit.kind === "monster" && ctx.monstersActive === false) tonight.push("今夜は休止");
-    body = `
+    return `<div class="room-note"><h3>空室 ${index + 1}</h3><p>${esc(reach)}</p></div>`;
+  }
+  const refund = placed.temp ? 0 : Math.floor(unit.cost * 0.5);
+  return `
+    <div class="room-note">
       <h3>${unit.emoji} ${esc(unit.name)}</h3>
       <p>${esc(unit.blurb)}</p>
-      <p class="hint">${esc(unitStatLine(unit))} / 配置 ${unit.cost}G / 維持 ${unit.upkeep}G${placed.temp ? "（臨時につき維持なし）" : ""}${tonight.length ? ` / ${tonight.join(" / ")}` : ""}</p>
-      ${state.phase === "prep" ? `<button type="button" class="btn danger" data-act="remove" data-f="${cell.f}" data-c="${cell.c}">撤去する（返金 ${refund}G）</button>` : ""}
-    `;
-  }
-  const reach = state.phase === "prep"
-    ? `<p class="preview-line">${reached && step ? esc(step.text) : "選択中の客は、机上ではここまで来ない。"}</p>`
-    : "";
-  return `<div class="detail">${body}${reach}</div>`;
+      <p class="hint">${esc(reach)}</p>
+      <button type="button" class="btn danger" data-act="remove" data-f="${cell.f}" data-c="${cell.c}">撤去して ${refund}G 戻す</button>
+    </div>
+  `;
 }
 
 function renderLog(state) {
-  let items = [];
+  const el = document.querySelector("#log");
   if (state.phase === "night" && state.night) {
-    items = state.night.steps.slice(0, state.night.cursor).slice(-8).map((s) => ({
-      day: state.day,
-      kind: s.kind === "death" ? "bad" : s.purchases ? "good" : "info",
-      text: s.text,
-    }));
-  } else {
-    items = state.log.slice(0, 12);
+    el.textContent = state.night.steps[state.night.cursor - 1]?.text || "扉が開く。";
+    return;
   }
-  const lis = items.map((e) => `<li class="${esc(e.kind)}"><span class="day">${e.day}日</span>${esc(e.text)}</li>`).join("");
-  document.querySelector("#log").innerHTML = `<h2>${state.phase === "night" ? "営業実況" : "業務ログ"}</h2><ul>${lis}</ul>`;
+  el.textContent = state.log[0]?.text || "";
 }
 
 function renderModal(state) {
@@ -512,18 +508,18 @@ function reportHtml(state) {
   return `
     <h2>第${state.day}夜の日報 ${state.milestone ? '<span class="stamp">中堅認定</span>' : ""}</h2>
     <div class="profit ${s.profit < 0 ? "minus" : ""}">${signed(s.profit)}G</div>
-    <div class="grid-3">
-      <div class="kv"><span>入場料</span><b>${yen(s.entrance)}</b></div>
-      <div class="kv"><span>ポーション</span><b>${yen(s.potion)}</b></div>
-      <div class="kv"><span>原価</span><b>${yen(s.wholesale)}</b></div>
-      <div class="kv"><span>宿代</span><b>${yen(s.inn)}</b></div>
-      <div class="kv"><span>通行料</span><b>${yen(s.toll)}</b></div>
-      <div class="kv"><span>残骸回収</span><b>${yen(s.salvage)}</b></div>
-      <div class="kv"><span>維持費</span><b>${yen(s.upkeep)}</b></div>
-      <div class="kv"><span>本部費</span><b>${yen(s.hq)}</b></div>
-      <div class="kv"><span>評判 / KP</span><b>${signed(s.repDelta)} / +${s.kpDelta}</b></div>
-    </div>
-    <p class="hint">来客 ${s.visitors} / 踏破 ${s.clears} / 引き返し ${s.retreats} / 死亡 ${s.deaths} / 理想 ${s.ideals}</p>
+    <p>死者 ${s.deaths} · 理想 ${s.ideals} · 評判 ${signed(s.repDelta)} · 技術 +${s.kpDelta}</p>
+    <details>
+      <summary>内訳</summary>
+      <dl class="sheet">
+        <div><dt>入場料</dt><dd>${yen(s.entrance)}</dd></div>
+        <div><dt>ポーション</dt><dd>${yen(s.potion)}</dd></div>
+        <div><dt>原価</dt><dd>${yen(s.wholesale)}</dd></div>
+        <div><dt>宿と通行料</dt><dd>${yen(s.inn + s.toll)}</dd></div>
+        <div><dt>残骸</dt><dd>${yen(s.salvage)}</dd></div>
+        <div><dt>固定費</dt><dd>${yen(s.upkeep + s.hq)}</dd></div>
+      </dl>
+    </details>
     ${unlocks.length ? `<p>新しい出資: ${esc(unlocks.join("、"))}</p>` : ""}
     ${state.gameOver ? `<p class="lead">${esc(state.gameOver)}</p>` : ""}
     <h3>口コミ</h3>
@@ -556,6 +552,7 @@ export function bind(actions) {
     const node = e.target.closest("[data-act]");
     if (!node || !app.contains(node)) return;
     const act = node.dataset.act;
+    sfx.act(act);
     if (typeof actions[act] === "function") actions[act](node.dataset, node);
   });
   app.addEventListener("contextmenu", (e) => {

@@ -10,6 +10,7 @@ import {
   rollParty,
 } from "./data.js";
 import { mulberry32, satisfactionOf, simulateDay } from "./sim.js";
+import { sfx } from "./sfx.js";
 import { bind, render } from "./ui.js";
 import { buildContext, createNewState, freshNightMod, loadState, saveState } from "./state.js";
 
@@ -57,6 +58,10 @@ const actions = {
   skip: () => skipAll(),
   dawn: () => nextDawn(),
   "event-choice": ({ id }) => chooseEvent(id),
+  mute: () => {
+    sfx.toggle();
+    render(state);
+  },
   "toggle-patron": () => {
     if (!state.investors.patron?.unlocked) return;
     state.investors.patron.enabled = !state.investors.patron.enabled;
@@ -102,6 +107,7 @@ function pushLog(text, kind = "info") {
 function onRoom(f, c) {
   if (Number.isNaN(f) || Number.isNaN(c)) return;
   if (state.phase !== "prep") {
+    sfx.tap();
     state.selectedCell = { f, c };
     render(state);
     return;
@@ -110,6 +116,7 @@ function onRoom(f, c) {
     place(f, c, state.selectedId);
     return;
   }
+  sfx.tap();
   const src = state.selectedCell;
   if (src && (src.f !== f || src.c !== c) && state.grid[src.f][src.c]) {
     const a = state.grid[src.f][src.c];
@@ -130,6 +137,7 @@ function place(f, c, id) {
   if (!unit || !state.unlocks.includes(id)) return;
   const cell = state.grid[f][c];
   if (cell && cell.id === id && !cell.temp) {
+    sfx.tap();
     state.selectedCell = { f, c };
     render(state);
     return;
@@ -137,10 +145,12 @@ function place(f, c, id) {
   const refund = cell && !cell.temp ? Math.floor((CATALOG_BY_ID[cell.id]?.cost || 0) * 0.5) : 0;
   const pay = unit.cost - refund;
   if (state.gold < pay) {
+    sfx.deny();
     pushLog(`${unit.name}を置く資金が足りない。`, "bad");
     render(state);
     return;
   }
+  sfx.place();
   state.gold -= pay;
   state.grid[f][c] = { id };
   state.selectedCell = { f, c };
@@ -154,6 +164,7 @@ function removeAt(f, c) {
   if (state.phase !== "prep") return;
   const cell = state.grid[f]?.[c];
   if (!cell) return;
+  sfx.remove();
   const unit = CATALOG_BY_ID[cell.id];
   let refund = 0;
   if (!cell.temp && unit) {
@@ -170,10 +181,12 @@ function unlock(id) {
   const unit = CATALOG_BY_ID[id];
   if (!unit || state.unlocks.includes(id)) return;
   if (state.kp < unit.kp) {
+    sfx.deny();
     pushLog(`${unit.name}には KP が足りない。`, "bad");
     render(state);
     return;
   }
+  sfx.ok();
   state.kp -= unit.kp;
   state.unlocks.push(id);
   state.selectedId = id;
@@ -212,6 +225,7 @@ function play() {
     return;
   }
   night.cursor += 1;
+  sfx.step(night.steps[night.cursor - 1], night.speed);
   render(state);
   const delay = { 1: 640, 2: 300, 4: 140 }[night.speed] || 640;
   timer = setTimeout(play, delay);
@@ -251,6 +265,7 @@ function finishNight() {
   night.applied = true;
   night.cursor = night.steps.length;
   clearTimeout(timer);
+  sfx.ok();
   applySummary(night.summary);
   state.phase = state.gameOver ? "over" : "report";
   state.modal = { type: "report" };
